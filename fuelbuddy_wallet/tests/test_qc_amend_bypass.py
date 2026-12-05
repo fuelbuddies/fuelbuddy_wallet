@@ -66,6 +66,7 @@ def _stub_frappe():
 		value if isinstance(value, datetime.date) else datetime.date.fromisoformat(str(value)[:10])
 	)
 	utils.now_datetime = lambda: NOW
+	utils.nowdate = lambda: NOW.date().isoformat()
 	utils.add_to_date = lambda date, hours=0, **kwargs: date + datetime.timedelta(hours=hours)
 	utils.time_diff_in_seconds = lambda a, b: (a - b).total_seconds()
 	frappe.model, model.document, frappe.utils = model, document, utils
@@ -204,18 +205,16 @@ class TestRecomputeIgnoresTheFlag(unittest.TestCase):
 		self.frappe, self.wallet = _load_wallet()
 		self.frappe.db.get_single_value.return_value = 1
 		self.frappe.db.get_value.return_value = WALLET  # get_customer_wallet
-		# Received comes from the customer GL here; a later wallet version derives it from
-		# Payment Entries (customer_payments_total). Stub whichever this wallet.py has.
-		received = next(
-			name for name in ("customer_gl_balance", "customer_payments_total") if hasattr(self.wallet, name)
-		)
 		patcher = mock.patch.multiple(
-			self.wallet, **{received: mock.DEFAULT, "customer_delivered_total": mock.DEFAULT}
+			self.wallet,
+			customer_payments_total=mock.DEFAULT,
+			_dn_values=mock.DEFAULT,
+			post_to_wallet_ledger=mock.DEFAULT,
 		)
 		stubs = patcher.start()
 		self.addCleanup(patcher.stop)
-		stubs[received].return_value = 100.0
-		stubs["customer_delivered_total"].return_value = 150.0
+		stubs["customer_payments_total"].return_value = 100.0
+		stubs["_dn_values"].return_value = {"MAT-DN-2026-00001": _Dict(value=150.0)}
 
 	def test_update_cancel_and_delete_hooks_book_the_correction_below_zero(self):
 		hooks = (self.wallet.update_wallet_on_delivery_note, self.wallet.update_wallet_on_delivery_note_cancel)
